@@ -110,7 +110,13 @@
   .load{color:var(--sub);padding:40px 0}
   @media (max-width:1100px){.lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:760px){
-    .app{grid-template-columns:1fr}
+    /* 행 높이를 내용만큼만: 주문이 적을 때 위쪽 메뉴 줄이 빈 공간만큼 늘어나지 않게 */
+    .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;align-content:start}
+    .main{min-width:0}
+    /* 표가 화면 밖으로 나가지 않게: 카테고리·접수 칸은 숨기고 주문번호는 한 줄로 */
+    .panel{overflow-x:auto}
+    .ot th:nth-child(3),.ot td:nth-child(3),.ot th:nth-child(6),.ot td:nth-child(6){display:none}
+    td b{white-space:nowrap}
     .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 10px;display:flex;gap:6px;overflow-x:auto;white-space:nowrap}
     .logo{display:none}.navh{display:none}
     .nav{display:flex;gap:4px}.nav a{margin:0;gap:6px}
@@ -233,7 +239,7 @@ function topHtml(title, sub) {
 
 function tableHtml(list) {
   if (!list.length) return '<div class="panel"><p class="empty" style="border:0">주문이 없어요</p></div>';
-  return '<div class="panel"><table><thead><tr><th>주문번호</th><th>이름</th><th>카테고리</th><th>상태</th><th>금액</th><th>접수</th></tr></thead><tbody>' +
+  return '<div class="panel"><table class="ot"><thead><tr><th>주문번호</th><th>이름</th><th>카테고리</th><th>상태</th><th>금액</th><th>접수</th></tr></thead><tbody>' +
     list.map(function (o) {
       return '<tr class="click" data-open="' + esc(o.orderId) + '"><td><b>' + esc(o.orderId) + '</b></td><td>' + esc(o.name) + '</td><td>' + esc(o.category) + '</td><td><span class="tag n">' + esc(o.status) + '</span></td><td>' + (o.totalJpy ? yen(o.totalJpy) : '–') + '</td><td>' + esc(o.ageText) + '</td></tr>';
     }).join('') + '</tbody></table></div>';

@@ -174,7 +174,7 @@
 <div class="err" id="loginErr"></div><button type="submit">들어가기</button></form></div>
 
 <script>
-var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'todo' };
+var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'todo', cview: 'all' };
 var STEP_NAMES = ['새 요청', '확인 중', '견적 발송', '결제 완료', '구매 완료', '입고', '발송', '완료'];
 var CIRCLED = ['①', '②', '③', '④', '⑤', '⑥'];
 
@@ -227,7 +227,7 @@ function renderSide() {
     a('all', '전체 주문', '<span>' + d.counts.all + '</span>') +
     a('stats', '실적') + '</div><div class="navh">단계별</div><div class="nav">';
   d.lanes.forEach(function (l, i) { h += a('lane:' + l.key, CIRCLED[i] + ' ' + l.title, '<span>' + l.count + '</span>'); });
-  h += '</div><div class="navh">기타</div><div class="nav">' + a('done', '완료·종료', '<span>' + d.counts.done + '</span>') + '</div>';
+  h += '</div><div class="navh">기타</div><div class="nav">' + a('done', '완료·종료', '<span>' + d.counts.done + '</span>') + '<a data-pw="1">🔒 앱 비밀번호 바꾸기</a></div>';
   $('side').innerHTML = h;
 }
 
@@ -267,7 +267,7 @@ function kpiHtml() {
 }
 
 function topHtml(title, sub) {
-  var ph = S.tab === 'info' ? '후보 이름 검색' : '주문번호, 이름, 이메일 검색';
+  var ph = S.tab === 'info' ? '후보 이름 검색' : S.tab === 'content' ? '글 검색' : '주문번호, 이름, 이메일 검색';
   return '<div class="top"><div><h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p></div><input class="search" id="q" placeholder="' + ph + '" value="' + esc(S.q) + '"></div>';
 }
 
@@ -302,11 +302,7 @@ function renderTabbar() {
 function render() {
   renderTabbar();
   if (S.tab === 'info') return renderInfo();
-  if (S.tab === 'content') {
-    $('side').innerHTML = '<div class="logo">KAERU SEOUL</div><div class="nav"><a class="on">콘텐츠</a></div>';
-    $('main').innerHTML = topHtml('콘텐츠', '올린 글과 성과') + '<div class="panel"><p class="empty" style="border:0">준비 중입니다. [게시] 버튼을 만든 뒤 올린 글의 링크와 조회·좋아요·댓글이 여기에 쌓입니다.</p></div>';
-    return;
-  }
+  if (S.tab === 'content') return renderContent();
   if (!S.data) return;
   renderSide();
   var d = S.data, h = '';
@@ -407,6 +403,41 @@ function updateInfo(id, patch) {
   return p.then(function () { return true; }, function (e) { toast('저장하지 못했어요: ' + (e.message || e), true); return false; })
     .then(function (ok) { infoPending--; if (!infoPending) loadInfo(); return ok; });
 }
+
+/* ---------- 콘텐츠 탭 (전체 · X · 인스타 · Threads) ---------- */
+var PLATFORMS = [['all', '전체'], ['x', 'X'], ['ig', '인스타'], ['th', 'Threads']];
+function renderContent() {
+  $('side').innerHTML = '<div class="logo">KAERU SEOUL</div><div class="nav">' + PLATFORMS.map(function (p) {
+    return '<a class="' + (S.cview === p[0] ? 'on' : '') + '" data-cview="' + p[0] + '">' + p[1] + '<span>0</span></a>';
+  }).join('') + '</div>';
+  var name = PLATFORMS.filter(function (p) { return p[0] === S.cview; })[0][1];
+  $('main').innerHTML = topHtml(S.cview === 'all' ? '콘텐츠' : '콘텐츠 · ' + name, '올린 글과 성과 (조회 · 좋아요 · 댓글 · 재게시)') +
+    '<div class="panel"><p class="empty" style="border:0">아직 올린 글이 없어요. 텔레그램 [게시] 버튼을 만든 뒤 ' + (S.cview === 'all' ? '모든 계정의' : name) + ' 글 링크와 성과가 여기에 쌓입니다.</p></div>';
+}
+
+/* ---------- 앱 비밀번호 바꾸기 ---------- */
+function openPwForm() {
+  $('shade').className = 'shade on';
+  $('sheet').className = 'sheet on';
+  $('sheet').innerHTML = '<button class="x" data-close="1">✕</button><h3>앱 비밀번호 바꾸기</h3>' +
+    '<p class="meta">폰 앱에 들어갈 때 쓰는 비밀번호입니다. 8자 이상으로 정해 주세요. 바꾸면 다른 기기에서는 새 비밀번호로 다시 들어가야 합니다.</p>' +
+    '<form id="pwForm" autocomplete="off"><p class="sec">새 비밀번호</p><input class="in w" id="pw1" type="password" minlength="8" maxlength="64">' +
+    '<p class="sec">한 번 더</p><input class="in w" id="pw2" type="password" minlength="8" maxlength="64">' +
+    '<p class="meta" id="pwErr" style="color:var(--red);min-height:18px;margin-top:8px"></p><button class="big" type="submit">바꾸기</button></form>';
+}
+document.addEventListener('submit', function (e) {
+  if (e.target.id !== 'pwForm') return;
+  e.preventDefault();
+  var a = $('pw1').value, b = $('pw2').value;
+  if (a.length < 8) { $('pwErr').textContent = '8자 이상으로 정해 주세요'; return; }
+  if (a !== b) { $('pwErr').textContent = '두 칸이 서로 다릅니다'; return; }
+  $('pwErr').textContent = '바꾸는 중…';
+  api('adminChangeAppPassword', a).then(function () {
+    if (typeof setAppKey === 'function') setAppKey(a);
+    closeDetail();
+    toast('비밀번호를 바꿨어요');
+  }).catch(function (err) { $('pwErr').textContent = (err && err.message) || '바꾸지 못했습니다'; });
+});
 
 /* ---------- 상세 패널 ---------- */
 function openDetail(id) {
@@ -541,7 +572,9 @@ function setStatus(id, to) {
 }
 
 document.addEventListener('click', function (e) {
-  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close]');
+  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close],[data-pw],[data-cview]');
+  if (tb && tb.hasAttribute('data-pw')) { openPwForm(); return; }
+  if (tb && tb.hasAttribute('data-cview')) { S.cview = tb.getAttribute('data-cview'); render(); window.scrollTo(0, 0); return; }
   if (tb) {
     if (tb.hasAttribute('data-tab')) {
       S.tab = tb.getAttribute('data-tab'); S.q = ''; render(); window.scrollTo(0, 0);
@@ -627,7 +660,8 @@ setInterval(function () { if (S.detail || S.busy || document.visibilityState !==
       S.data = d; render(); loadInfo();
     }).catch(function (err) {
       tryKey = '';
-      $('loginErr').textContent = /비밀번호/.test(err.message || '') ? '비밀번호가 맞지 않습니다' : '연결하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+      var m = err.message || '';
+      $('loginErr').textContent = /비밀번호/.test(m) ? '비밀번호가 맞지 않습니다' : /잠겼/.test(m) ? m : '연결하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
     });
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});

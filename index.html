@@ -135,6 +135,17 @@
   .prog{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}.prog i{display:block;height:100%;background:var(--green)}
   .ifoot{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:10px;font-size:12px}
   .ifoot a{color:var(--blue);text-decoration:none}.ifoot button{margin-left:auto;background:none;color:var(--sub);font-size:12px;text-decoration:underline}
+  .sacts{display:flex;gap:6px;margin-top:12px}.sacts .btn{flex:1;padding:9px 0;font-size:13px}
+  .snote{margin-top:10px;font-size:12px;color:var(--green);font-weight:600}
+  .wtabs{display:flex;gap:6px;margin-top:12px}
+  .wtabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 0;font-size:12px;color:#444}
+  .wtabs button.on{border-color:var(--blue);color:var(--blue);font-weight:700;background:#f3f8fe}
+  .wtabs button:disabled{opacity:.45}
+  textarea.ctext{width:100%;margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:10px;font:14px/1.55 inherit;font-family:inherit;min-height:150px;resize:vertical}
+  .cko{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.5;white-space:pre-wrap}
+  .ctextv{white-space:pre-wrap;background:var(--chip);border-radius:10px;padding:10px 12px;margin-top:10px;line-height:1.55}
+  .plats{margin-top:10px;font-size:13px}.plats div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}.plats span{color:var(--sub);font-size:12px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.chips a{background:#e6e6eb;border-radius:20px;padding:6px 12px;font-size:12px;cursor:pointer;color:#444}.chips a.on{background:var(--ink);color:#fff}
   @media (max-width:1100px){.icards{grid-template-columns:1fr}}
   @media (max-width:1100px){.lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:760px){
@@ -174,7 +185,7 @@
 <div class="err" id="loginErr"></div><button type="submit">들어가기</button></form></div>
 
 <script>
-var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'todo', cview: 'all' };
+var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'new', cview: 'make', cplat: 'all', sugg: null, content: null, edits: {}, sbusy: {}, cbusy: {} };
 var STEP_NAMES = ['새 요청', '확인 중', '견적 발송', '결제 완료', '구매 완료', '입고', '발송', '완료'];
 var CIRCLED = ['①', '②', '③', '④', '⑤', '⑥'];
 
@@ -296,7 +307,9 @@ function renderTabbar() {
   var b = function (tab, icon, label, n) {
     return '<button class="' + (S.tab === tab ? 'on' : '') + '" data-tab="' + tab + '"><span class="i">' + icon + '</span>' + label + (n ? '<span class="dot">' + n + '</span>' : '') + '</button>';
   };
-  $('tabbar').innerHTML = b('order', '📦', '주문', todo) + b('info', '📅', '정보', infoDue) + b('content', '📣', '콘텐츠', 0);
+  var newSugg = S.sugg ? S.sugg.list.filter(function (s) { return !s.state && s.date === S.sugg.today; }).length : 0;
+  var ready = S.content ? S.content.list.filter(function (c) { return c.state === '초안 완료'; }).length : 0;
+  $('tabbar').innerHTML = b('order', '📦', '주문', todo) + b('info', '📅', '정보', infoDue + newSugg) + b('content', '📣', '콘텐츠', ready);
 }
 
 function render() {
@@ -334,7 +347,7 @@ function ymdText(ymd) {
 function dayLabel(ymd, today) {
   if (!ymd) return '날짜 미정';
   var diff = Math.round((Date.parse(ymd) - Date.parse(today)) / 86400000);
-  return (diff === 0 ? '오늘 · ' : diff === 1 ? '내일 · ' : diff < 0 ? '지난 날짜 · ' : '') + ymdText(ymd);
+  return (diff === 0 ? '오늘 · ' : diff === 1 ? '내일 · ' : diff === -1 ? '어제 · ' : diff < 0 ? '지난 날짜 · ' : '') + ymdText(ymd);
 }
 function loadInfo() {
   return api('adminGetInfo').then(function (d) { if (infoPending) return; S.info = d; if (S.tab === 'info') render(); else renderTabbar(); })
@@ -343,8 +356,10 @@ function loadInfo() {
 function renderInfo() {
   var a = function (v, label, n) { return '<a class="' + (S.iview === v ? 'on' : '') + '" data-iview="' + v + '">' + label + (n !== undefined ? '<span>' + n + '</span>' : '') + '</a>'; };
   var d = S.info;
-  $('side').innerHTML = '<div class="logo">KAERU SEOUL</div><div class="nav">' + a('todo', '할 일', d ? d.todo.filter(function (x) { return !x.done; }).length : undefined) +
+  var sg = S.sugg;
+  $('side').innerHTML = '<div class="logo">KAERU SEOUL</div><div class="nav">' + a('new', '새 제안', sg ? sg.list.filter(function (s) { return !s.state; }).length : undefined) + a('todo', '할 일', d ? d.todo.filter(function (x) { return !x.done; }).length : undefined) +
     a('list', '목록', d ? d.active.length : undefined) + a('past', '지난 것', d ? d.past.length : undefined) + '</div>';
+  if (S.iview === 'new') return renderSugg();
   if (!d) { $('main').innerHTML = '<p class="load">불러오는 중…</p>'; return; }
   var h;
   if (S.iview === 'todo') h = topHtml('할 일', '텔레그램에서 고른 후보의 예약·신청 마감·방문·구매') + infoTodoHtml(d);
@@ -404,15 +419,109 @@ function updateInfo(id, patch) {
     .then(function (ok) { infoPending--; if (!infoPending) loadInfo(); return ok; });
 }
 
-/* ---------- 콘텐츠 탭 (전체 · X · 인스타 · Threads) ---------- */
+/* ---------- 새 제안 (텔레그램 대신) ---------- */
+function loadSugg() {
+  return api('adminGetSuggestions').then(function (d) { S.sugg = d; if (S.tab === 'info') render(); else renderTabbar(); })
+    .catch(function (e) { if (S.tab === 'info' && S.iview === 'new') $('main').innerHTML = '<p class="load">불러오지 못했습니다: ' + esc(e.message || e) + '</p>'; });
+}
+function renderSugg() {
+  var d = S.sugg;
+  if (!d) { $('main').innerHTML = '<p class="load">불러오는 중…</p>'; return; }
+  var list = d.list.filter(function (s) { return infoMatch(s.title); });
+  var h = topHtml('새 제안', '매일 아침 07:30 후보 · 최근 3일 · 점수 높은 순');
+  if (!list.length) h += '<div class="panel"><p class="empty" style="border:0">아직 제안이 없어요. 내일 아침 07:30에 새 후보가 옵니다.</p></div>';
+  var last = null;
+  list.forEach(function (s) {
+    if (s.date !== last) { h += (last ? '</div>' : '') + '<div class="day">' + esc(dayLabel(s.date, d.today)) + '</div><div class="icards">'; last = s.date; }
+    var rows = [];
+    if (s.where) rows.push(['어디서', esc(s.where)]);
+    if (s.how) rows.push(['어떻게', esc(s.how)]);
+    if (s.when) rows.push(['언제', esc(s.when)]);
+    if (s.ship) rows.push(['배송', esc(s.ship)]);
+    if (s.reason) rows.push(['판단 근거', esc(s.reason)]);
+    if (s.why) rows.push(['왜 인기', esc(s.why)]);
+    h += '<div class="icard"><div class="ih"><b>' + esc(s.title) + '</b><span class="tag ' + (VERDICT_TAG[s.verdict] || 'n') + '">' + esc(s.verdict) + '</span></div>' +
+      '<p class="meta">' + esc([s.type === 'popup' ? '팝업' : '상품', s.place, s.period, s.score ? '점수 ' + s.score : ''].filter(Boolean).join(' · ')) + '</p>' +
+      '<div class="dl">' + rows.map(function (r) { return '<span>' + r[0] + '</span><span>' + r[1] + '</span>'; }).join('') + '</div>' +
+      (s.state ? '<p class="snote">✅ ' + esc(s.state) + (s.state === '콘텐츠' ? ' — 콘텐츠 탭에서 초안을 확인하세요' : s.state === '리스트' ? ' — 목록에 넣었어요' : '') + '</p>'
+        : S.sbusy[s.id] ? '<p class="snote">처리 중…</p>'
+        : '<div class="sacts"><button class="btn g" data-sact="list" data-sid="' + esc(s.id) + '">리스트</button><button class="btn" data-sact="content" data-sid="' + esc(s.id) + '">콘텐츠</button><button class="btn g" data-sact="exclude" data-sid="' + esc(s.id) + '">제외</button></div>') +
+      '</div>';
+  });
+  if (last) h += '</div>';
+  // 검색창에 글자를 칠 때마다 다시 그리므로 포커스를 되돌린다
+  var focused = document.activeElement && document.activeElement.id === 'q';
+  $('main').innerHTML = h;
+  if (focused) { var q = $('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}
+
+/* ---------- 콘텐츠 탭: 만들기 · 게시 대기 · 게시됨 ---------- */
+var MAKING = ['초안 요청', '초안 만드는 중', '초안 완료', '초안 실패'];
 var PLATFORMS = [['all', '전체'], ['x', 'X'], ['ig', '인스타'], ['th', 'Threads']];
+function loadContent() {
+  return api('adminGetContent').then(function (d) { S.content = d; if (S.tab === 'content') render(); else renderTabbar(); })
+    .catch(function (e) { if (S.tab === 'content') $('main').innerHTML = '<p class="load">불러오지 못했습니다: ' + esc(e.message || e) + '</p>'; });
+}
 function renderContent() {
-  $('side').innerHTML = '<div class="logo">KAERU SEOUL</div><div class="nav">' + PLATFORMS.map(function (p) {
-    return '<a class="' + (S.cview === p[0] ? 'on' : '') + '" data-cview="' + p[0] + '">' + p[1] + '<span>0</span></a>';
-  }).join('') + '</div>';
-  var name = PLATFORMS.filter(function (p) { return p[0] === S.cview; })[0][1];
-  $('main').innerHTML = topHtml(S.cview === 'all' ? '콘텐츠' : '콘텐츠 · ' + name, '올린 글과 성과 (조회 · 좋아요 · 댓글 · 재게시)') +
-    '<div class="panel"><p class="empty" style="border:0">아직 올린 글이 없어요. 텔레그램 [게시] 버튼을 만든 뒤 ' + (S.cview === 'all' ? '모든 계정의' : name) + ' 글 링크와 성과가 여기에 쌓입니다.</p></div>';
+  var d = S.content;
+  var n = function (states) { return d ? d.list.filter(function (c) { return states.indexOf(c.state) >= 0; }).length : undefined; };
+  var a = function (v, label, cnt) { return '<a class="' + (S.cview === v ? 'on' : '') + '" data-cview="' + v + '">' + label + (cnt !== undefined ? '<span>' + cnt + '</span>' : '') + '</a>'; };
+  $('side').innerHTML = '<div class="logo">KAERU SEOUL</div><div class="nav">' + a('make', '만들기', n(MAKING)) + a('queue', '게시 대기', n(['컨펌'])) + a('posted', '게시됨', 0) + '</div>';
+  if (!d) { $('main').innerHTML = '<p class="load">불러오는 중…</p>'; return; }
+  var h;
+  if (S.cview === 'make') {
+    var mk = d.list.filter(function (c) { return MAKING.indexOf(c.state) >= 0 && infoMatch(c.title); });
+    h = topHtml('만들기', 'Claude · GPT · API 초안 3개 중 고르고 고쳐서 컨펌') + (mk.length ? '<div class="icards">' + mk.map(makeCard).join('') + '</div>'
+      : '<div class="panel"><p class="empty" style="border:0">만들 초안이 없어요. 정보 탭 → 새 제안에서 [콘텐츠]를 누르면 여기에 초안 3개가 생깁니다.</p></div>');
+  } else if (S.cview === 'queue') {
+    var qu = d.list.filter(function (c) { return c.state === '컨펌' && infoMatch(c.title); });
+    h = topHtml('게시 대기', '컨펌한 글 · 올릴 곳을 확인하고 게시') + (qu.length ? '<div class="icards">' + qu.map(queueCard).join('') + '</div>'
+      : '<div class="panel"><p class="empty" style="border:0">컨펌한 글이 없어요.</p></div>');
+  } else {
+    h = topHtml('게시됨', '올린 글과 성과 (조회 · 좋아요 · 댓글 · 재게시)') +
+      '<div class="chips">' + PLATFORMS.map(function (p) { return '<a class="' + (S.cplat === p[0] ? 'on' : '') + '" data-cplat="' + p[0] + '">' + p[1] + '</a>'; }).join('') + '</div>' +
+      '<div class="panel"><p class="empty" style="border:0">아직 올린 글이 없어요. [게시]를 연결하면 글 링크와 성과가 여기에 쌓입니다.</p></div>';
+  }
+  var focused = document.activeElement && document.activeElement.id === 'q';
+  $('main').innerHTML = h;
+  if (focused) { var q = $('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}
+function makeCard(c) {
+  var h = '<div class="icard"><div class="ih"><b>' + esc(c.title) + '</b><span class="tag ' + (c.state === '초안 완료' ? 'g' : c.state === '초안 실패' ? 'r' : 'o') + '">' + esc(c.state) + '</span></div>';
+  if (c.state === '초안 요청' || c.state === '초안 만드는 중') return h + '<p class="meta">✍️ 초안 3개를 만드는 중입니다(1~3분). 끝나면 자동으로 나타나요.</p></div>';
+  // 저장 중인 카드는 새 문구가 화면에 반영될 때까지 모든 버튼을 잠근다 (버전 바꾸는 중 컨펌 방지)
+  var dis = S.cbusy[c.id] ? ' disabled' : '';
+  if (c.state === '초안 실패') return h + '<p class="meta">초안을 만들지 못했어요. ' + esc((c.versions[0] && c.versions[0].error) || '') + '</p><div class="sacts"><button class="btn" data-cact="retry" data-cid="' + esc(c.id) + '"' + dis + '>다시 만들기</button><button class="btn g" data-cact="drop" data-cid="' + esc(c.id) + '"' + dis + '>버리기</button></div></div>';
+  var pick = c.versions.filter(function (v) { return v.key === c.pick; })[0] || c.versions.filter(function (v) { return v.draft; })[0];
+  var text = S.edits[c.id] !== undefined ? S.edits[c.id] : c.text;
+  return h + '<div class="wtabs">' + c.versions.map(function (v) {
+      return '<button data-cpick="' + esc(v.key) + '" data-cid="' + esc(c.id) + '" class="' + (pick && pick.key === v.key ? 'on' : '') + '"' + (v.draft ? dis : ' disabled title="' + esc(v.error || '초안 없음') + '"') + '>' + esc(v.label) + '</button>';
+    }).join('') + '</div>' +
+    '<textarea class="ctext" data-ctext="' + esc(c.id) + '"' + dis + '>' + esc(text) + '</textarea>' +
+    (pick && pick.draft && pick.draft.x_ko ? '<p class="cko">한국어 뜻: ' + esc(pick.draft.x_ko) + '</p>' : '') +
+    '<p class="cko">X 글(일본어, 140자 안쪽) · 인스타·Threads 캡션은 이 버전으로 함께 만들어집니다</p>' +
+    '<div class="sacts"><button class="btn" data-cact="confirm" data-cid="' + esc(c.id) + '"' + dis + '>' + (dis ? '저장 중…' : '컨펌') + '</button><button class="btn g" data-cact="drop" data-cid="' + esc(c.id) + '"' + dis + '>버리기</button></div></div>';
+}
+function queueCard(c) {
+  var pick = c.versions.filter(function (v) { return v.key === c.pick; })[0];
+  return '<div class="icard"><div class="ih"><b>' + esc(c.title) + '</b><span class="tag">' + esc(pick ? pick.label : '') + ' 버전</span></div>' +
+    '<div class="ctextv">' + esc(c.text) + '</div>' +
+    '<div class="plats"><div>X<span>공식 글 인용 게시</span></div><div>인스타그램<span>A 포스터 카드 + 캡션</span></div><div>Threads<span>카드 + 글</span></div></div>' +
+    '<p class="cko">[게시] 버튼은 다음 단계에서 연결합니다.</p>' +
+    '<div class="sacts"><button class="btn" disabled>게시 (준비 중)</button><button class="btn g" data-cact="back" data-cid="' + esc(c.id) + '"' + (S.cbusy[c.id] ? ' disabled' : '') + '>다시 고치기</button></div></div>';
+}
+// 카드를 잠그고 저장 → 서버에서 다시 읽어 화면에 반영한 뒤에 푼다.
+// base(화면이 본 '갱신' 값)를 함께 보내 다른 기기에서 먼저 바뀌었으면 서버가 거절한다.
+function updateContent(id, patch, msg) {
+  if (S.cbusy[id]) return Promise.resolve(false);
+  var cur = S.content && S.content.list.filter(function (c) { return c.id === id; })[0];
+  if (cur) patch.base = cur.updatedAt;
+  S.cbusy[id] = true;
+  if (S.tab === 'content') render();
+  return api('adminUpdateContent', id, patch).then(function () { if (msg) toast(msg); return true; },
+    function (e) { toast('저장하지 못했어요: ' + (e.message || e), true); return false; })
+    .then(function (ok) { return loadContent().then(function () { return ok; }); })
+    .then(function (ok) { delete S.cbusy[id]; if (S.tab === 'content') render(); return ok; });
 }
 
 /* ---------- 앱 비밀번호 바꾸기 ---------- */
@@ -572,13 +681,46 @@ function setStatus(id, to) {
 }
 
 document.addEventListener('click', function (e) {
-  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close],[data-pw],[data-cview]');
+  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close],[data-pw],[data-cview],[data-cplat],[data-sact],[data-cpick],[data-cact]');
   if (tb && tb.hasAttribute('data-pw')) { openPwForm(); return; }
   if (tb && tb.hasAttribute('data-cview')) { S.cview = tb.getAttribute('data-cview'); render(); window.scrollTo(0, 0); return; }
+  if (tb && tb.hasAttribute('data-cplat')) { S.cplat = tb.getAttribute('data-cplat'); render(); return; }
+  if (tb && tb.hasAttribute('data-sact')) {
+    var act = tb.getAttribute('data-sact'), sid = tb.getAttribute('data-sid');
+    if (S.sbusy[sid]) return;
+    // 처리하는 동안 이 카드의 버튼을 모두 감춘다 ([콘텐츠] 뒤 [제외] 연타 방지)
+    S.sbusy[sid] = true;
+    render();
+    api('adminActSuggestion', sid, act).then(function () {
+      toast(act === 'content' ? '초안 3개를 만들고 있어요. 1~3분 뒤 콘텐츠 탭에서 확인하세요' : act === 'list' ? '목록에 넣었어요' : '제외했어요');
+      return Promise.all([loadSugg(), loadInfo(), loadContent()]);
+    }, function (err) { toast('처리하지 못했어요: ' + (err.message || err), true); return loadSugg(); })
+      .then(function () { delete S.sbusy[sid]; if (S.tab === 'info') render(); });
+    return;
+  }
+  if (tb && tb.hasAttribute('data-cpick')) {
+    var cid0 = tb.getAttribute('data-cid');
+    if (S.cbusy[cid0]) return;
+    delete S.edits[cid0];
+    updateContent(cid0, { pick: tb.getAttribute('data-cpick') });
+    return;
+  }
+  if (tb && tb.hasAttribute('data-cact')) {
+    var ca = tb.getAttribute('data-cact'), cid = tb.getAttribute('data-cid');
+    if (S.cbusy[cid]) return;
+    if (ca === 'confirm') {
+      var ta = document.querySelector('[data-ctext="' + cid.replace(/"/g, '') + '"]');
+      updateContent(cid, { text: ta ? ta.value : '', confirm: true }, '컨펌했어요 → 게시 대기').then(function (ok) { if (ok) delete S.edits[cid]; });
+    } else if (ca === 'drop') { if (confirm('이 초안을 버릴까요?')) updateContent(cid, { drop: true }, '버렸어요'); }
+    else if (ca === 'back') updateContent(cid, { back: true }, '만들기로 돌려놨어요');
+    else if (ca === 'retry') updateContent(cid, { retry: true }, '다시 만들고 있어요');
+    return;
+  }
   if (tb) {
     if (tb.hasAttribute('data-tab')) {
       S.tab = tb.getAttribute('data-tab'); S.q = ''; render(); window.scrollTo(0, 0);
-      if (S.tab === 'info') loadInfo();
+      if (S.tab === 'info') { loadInfo(); loadSugg(); }
+      if (S.tab === 'content') loadContent();
       return;
     }
     if (tb.hasAttribute('data-iview')) { S.iview = tb.getAttribute('data-iview'); render(); window.scrollTo(0, 0); return; }
@@ -627,7 +769,14 @@ document.addEventListener('click', function (e) {
     });
   }
 });
-document.addEventListener('input', function (e) { if (e.target.id === 'q') { S.q = e.target.value; render(); } });
+// 한글은 글자를 조합하는 동안 다시 그리면 'ㅊㅣ'처럼 풀어지므로, 조합이 끝난 뒤에 그린다
+document.addEventListener('compositionend', function (e) {
+  if (e.target.id === 'q') { S.q = e.target.value; render(); }
+});
+document.addEventListener('input', function (e) {
+  if (e.target.id === 'q') { if (e.isComposing) return; S.q = e.target.value; render(); }
+  else if (e.target.hasAttribute('data-ctext')) S.edits[e.target.getAttribute('data-ctext')] = e.target.value;
+});
 document.addEventListener('change', function (e) {
   var el = e.target;
   if (el.hasAttribute('data-info-check')) {
@@ -644,6 +793,8 @@ document.addEventListener('change', function (e) {
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDetail(); });
 setInterval(function () { if (S.detail || S.busy || document.visibilityState !== 'visible') return; if (S.tab === 'info') { if (!document.querySelector('input[type=date]:focus')) loadInfo(); } else load(); }, 60000);
+// 초안을 만드는 중이면 15초마다 새로 읽는다
+setInterval(function () { if (S.tab === 'content' && S.content && S.content.list.some(function (c) { return c.state === '초안 요청' || c.state === '초안 만드는 중'; }) && !document.querySelector('textarea.ctext:focus')) loadContent(); }, 15000);
 (function () {
   // 비밀번호는 서버가 맞다고 확인한 뒤에만 저장하고 입력창을 닫는다
   $('loginForm').addEventListener('submit', function (e) {
@@ -657,7 +808,7 @@ setInterval(function () { if (S.detail || S.busy || document.visibilityState !==
       setAppKey(k);
       $('loginKey').value = '';
       $('login').className = 'login';
-      S.data = d; render(); loadInfo();
+      S.data = d; render(); loadInfo(); loadSugg(); loadContent();
     }).catch(function (err) {
       tryKey = '';
       var m = err.message || '';
@@ -665,7 +816,7 @@ setInterval(function () { if (S.detail || S.busy || document.visibilityState !==
     });
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
-  if (appKey()) { load(); loadInfo(); } else showLogin('');
+  if (appKey()) { load(); loadInfo(); loadSugg(); loadContent(); } else showLogin('');
 })();
 </script>
 </body>

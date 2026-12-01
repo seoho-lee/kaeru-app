@@ -157,6 +157,11 @@
   .wtabs button.on{border-color:var(--blue);color:var(--blue);font-weight:700;background:#f3f8fe}
   .wtabs button:disabled{opacity:.45}
   textarea.ctext{width:100%;margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:10px;font:14px/1.55 inherit;font-family:inherit;min-height:150px;resize:vertical}
+  .ptabs{display:flex;gap:0;margin-top:12px;border-bottom:1px solid var(--line)}
+  .ptabs button{flex:1;border:0;background:none;padding:8px 0;font-size:13px;color:var(--sub);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .ptabs button.on{color:var(--ink,#111);font-weight:700;border-bottom-color:var(--blue)}
+  .ccount{font-size:11px;color:var(--sub);text-align:right;margin-top:4px}.ccount.over{color:#e01f2b;font-weight:700}
+  .plab{font-size:12px;font-weight:700;margin-top:12px;color:var(--sub)}
   .cko{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.5;white-space:pre-wrap}
   .ctextv{white-space:pre-wrap;background:var(--chip);border-radius:10px;padding:10px 12px;margin-top:10px;line-height:1.55}
   .plats{margin-top:10px;font-size:13px}.plats div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}.plats span{color:var(--sub);font-size:12px}
@@ -201,7 +206,7 @@
 <div class="err" id="loginErr"></div><button type="submit">들어가기</button></form></div>
 
 <script>
-var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'new', cview: 'make', cplat: 'all', sugg: null, content: null, edits: {}, sbusy: {}, cbusy: {} };
+var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'new', cview: 'make', cplat: 'all', sugg: null, content: null, edits: {}, cplatc: {}, sbusy: {}, cbusy: {} };
 var STEP_NAMES = ['새 요청', '확인 중', '견적 발송', '결제 완료', '구매 완료', '입고', '발송', '완료'];
 var CIRCLED = ['①', '②', '③', '④', '⑤', '⑥'];
 
@@ -509,6 +514,15 @@ function renderContent() {
   $('main').innerHTML = h;
   if (focused) { var q = $('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
+// 플랫폼별 글: X 는 140자(일본어) 안쪽 권장, 인스타 2200자, Threads 500자 (플랫폼 상한)
+var CPLAT = { x: { name: 'X', max: 140, note: 'X: 일본어 140자 안쪽 · 공식 글 인용 게시' },
+  ig: { name: '인스타', max: 2200, note: '인스타: 카드 이미지 아래 캡션 (해시태그 포함)' },
+  th: { name: 'Threads', max: 500, note: 'Threads: 500자까지 · 카드 이미지와 함께' } };
+function cText(c, plat) {
+  var e = S.edits[c.id];
+  if (e && e[plat] !== undefined) return e[plat];
+  return (c.texts && c.texts[plat]) || (plat === 'x' ? c.text || '' : '');
+}
 function makeCard(c) {
   var h = '<div class="icard"><div class="ih"><b>' + esc(c.title) + '</b><span class="tag ' + (c.state === '초안 완료' ? 'g' : c.state === '초안 실패' ? 'r' : 'o') + '">' + esc(c.state) + '</span></div>';
   if (c.state === '초안 요청' || c.state === '초안 만드는 중') return h + '<p class="meta">✍️ 초안 3개를 만드는 중입니다(1~3분). 끝나면 자동으로 나타나요.</p></div>';
@@ -516,19 +530,25 @@ function makeCard(c) {
   var dis = S.cbusy[c.id] ? ' disabled' : '';
   if (c.state === '초안 실패') return h + '<p class="meta">초안을 만들지 못했어요. ' + esc((c.versions[0] && c.versions[0].error) || '') + '</p><div class="sacts"><button class="btn" data-cact="retry" data-cid="' + esc(c.id) + '"' + dis + '>다시 만들기</button><button class="btn g" data-cact="drop" data-cid="' + esc(c.id) + '"' + dis + '>버리기</button></div></div>';
   var pick = c.versions.filter(function (v) { return v.key === c.pick; })[0] || c.versions.filter(function (v) { return v.draft; })[0];
-  var text = S.edits[c.id] !== undefined ? S.edits[c.id] : c.text;
+  var plat = S.cplatc[c.id] || 'x', P = CPLAT[plat];
+  var text = cText(c, plat);
+  var ko = pick && pick.draft ? (plat === 'x' ? pick.draft.x_ko : plat === 'ig' ? pick.draft.ig_caption_ko : (pick.draft.th_ko || pick.draft.ig_caption_ko)) : '';
   return h + '<div class="wtabs">' + c.versions.map(function (v) {
       return '<button data-cpick="' + esc(v.key) + '" data-cid="' + esc(c.id) + '" class="' + (pick && pick.key === v.key ? 'on' : '') + '"' + (v.draft ? dis : ' disabled title="' + esc(v.error || '초안 없음') + '"') + '>' + esc(v.label) + '</button>';
     }).join('') + '</div>' +
-    '<textarea class="ctext" data-ctext="' + esc(c.id) + '"' + dis + '>' + esc(text) + '</textarea>' +
-    (pick && pick.draft && pick.draft.x_ko ? '<p class="cko">한국어 뜻: ' + esc(pick.draft.x_ko) + '</p>' : '') +
-    '<p class="cko">X 글(일본어, 140자 안쪽) · 인스타·Threads 캡션은 이 버전으로 함께 만들어집니다</p>' +
+    '<div class="ptabs">' + Object.keys(CPLAT).map(function (k) {
+      return '<button data-cpl="' + k + '" data-cid="' + esc(c.id) + '" class="' + (k === plat ? 'on' : '') + '">' + CPLAT[k].name + '</button>';
+    }).join('') + '</div>' +
+    '<textarea class="ctext" data-ctext="' + esc(c.id) + '" data-cp="' + plat + '"' + dis + '>' + esc(text) + '</textarea>' +
+    '<p class="ccount' + (text.length > P.max ? ' over' : '') + '" data-ccount="' + esc(c.id) + '">' + text.length + '자 / ' + P.max + '자</p>' +
+    (ko ? '<p class="cko">한국어 뜻: ' + esc(ko) + (plat === 'th' && !pick.draft.th_ko ? '\n(Threads 전용 초안이 없어 인스타 캡션을 줄여 넣었어요)' : '') + '</p>' : '') +
+    '<p class="cko">' + P.note + ' · 버전을 바꾸면 세 글 모두 그 버전으로 바뀝니다</p>' +
     '<div class="sacts"><button class="btn" data-cact="confirm" data-cid="' + esc(c.id) + '"' + dis + '>' + (dis ? '저장 중…' : '컨펌') + '</button><button class="btn g" data-cact="drop" data-cid="' + esc(c.id) + '"' + dis + '>버리기</button></div></div>';
 }
 function queueCard(c) {
   var pick = c.versions.filter(function (v) { return v.key === c.pick; })[0];
   return '<div class="icard"><div class="ih"><b>' + esc(c.title) + '</b><span class="tag">' + esc(pick ? pick.label : '') + ' 버전</span></div>' +
-    '<div class="ctextv">' + esc(c.text) + '</div>' +
+    Object.keys(CPLAT).map(function (k) { return '<p class="plab">' + CPLAT[k].name + '</p><div class="ctextv">' + esc(c.texts ? c.texts[k] : (k === 'x' ? c.text : '')) + '</div>'; }).join('') +
     '<div class="plats"><div>X<span>공식 글 인용 게시</span></div><div>인스타그램<span>A 포스터 카드 + 캡션</span></div><div>Threads<span>카드 + 글</span></div></div>' +
     '<p class="cko">[게시] 버튼은 다음 단계에서 연결합니다.</p>' +
     '<div class="sacts"><button class="btn" disabled>게시 (준비 중)</button><button class="btn g" data-cact="back" data-cid="' + esc(c.id) + '"' + (S.cbusy[c.id] ? ' disabled' : '') + '>다시 고치기</button></div></div>';
@@ -704,7 +724,7 @@ function setStatus(id, to) {
 }
 
 document.addEventListener('click', function (e) {
-  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close],[data-pw],[data-cview],[data-cplat],[data-sact],[data-cpick],[data-cact]');
+  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close],[data-pw],[data-cview],[data-cplat],[data-sact],[data-cpick],[data-cact],[data-cpl]');
   if (tb && tb.hasAttribute('data-pw')) { openPwForm(); return; }
   if (tb && tb.hasAttribute('data-cview')) { S.cview = tb.getAttribute('data-cview'); render(); window.scrollTo(0, 0); return; }
   if (tb && tb.hasAttribute('data-cplat')) { S.cplat = tb.getAttribute('data-cplat'); render(); return; }
@@ -721,6 +741,7 @@ document.addEventListener('click', function (e) {
       .then(function () { delete S.sbusy[sid]; if (S.tab === 'info') render(); });
     return;
   }
+  if (tb && tb.hasAttribute('data-cpl')) { S.cplatc[tb.getAttribute('data-cid')] = tb.getAttribute('data-cpl'); render(); return; }
   if (tb && tb.hasAttribute('data-cpick')) {
     var cid0 = tb.getAttribute('data-cid');
     if (S.cbusy[cid0]) return;
@@ -732,8 +753,12 @@ document.addEventListener('click', function (e) {
     var ca = tb.getAttribute('data-cact'), cid = tb.getAttribute('data-cid');
     if (S.cbusy[cid]) return;
     if (ca === 'confirm') {
-      var ta = document.querySelector('[data-ctext="' + cid.replace(/"/g, '') + '"]');
-      updateContent(cid, { text: ta ? ta.value : '', confirm: true }, '컨펌했어요 → 게시 대기').then(function (ok) { if (ok) delete S.edits[cid]; });
+      var cc = S.content && S.content.list.filter(function (x) { return x.id === cid; })[0];
+      var texts = {};
+      Object.keys(CPLAT).forEach(function (k) { texts[k] = cc ? cText(cc, k) : ''; });
+      var over = Object.keys(CPLAT).filter(function (k) { return k !== 'x' && texts[k].length > CPLAT[k].max; })[0];
+      if (over) { toast(CPLAT[over].name + ' 글이 ' + CPLAT[over].max + '자를 넘어요', true); S.cplatc[cid] = over; render(); return; }
+      updateContent(cid, { texts: texts, confirm: true }, '컨펌했어요 → 게시 대기').then(function (ok) { if (ok) delete S.edits[cid]; });
     } else if (ca === 'drop') { if (confirm('이 초안을 버릴까요?')) updateContent(cid, { drop: true }, '버렸어요'); }
     else if (ca === 'back') updateContent(cid, { back: true }, '만들기로 돌려놨어요');
     else if (ca === 'retry') updateContent(cid, { retry: true }, '다시 만들고 있어요');
@@ -798,7 +823,12 @@ document.addEventListener('compositionend', function (e) {
 });
 document.addEventListener('input', function (e) {
   if (e.target.id === 'q') { if (e.isComposing) return; S.q = e.target.value; render(); }
-  else if (e.target.hasAttribute('data-ctext')) S.edits[e.target.getAttribute('data-ctext')] = e.target.value;
+  else if (e.target.hasAttribute('data-ctext')) {
+    var eid = e.target.getAttribute('data-ctext'), ep = e.target.getAttribute('data-cp') || 'x';
+    (S.edits[eid] = S.edits[eid] || {})[ep] = e.target.value;
+    var cnt = document.querySelector('[data-ccount="' + eid.replace(/"/g, '') + '"]');
+    if (cnt) { var mx = CPLAT[ep].max; cnt.textContent = e.target.value.length + '자 / ' + mx + '자'; cnt.className = 'ccount' + (e.target.value.length > mx ? ' over' : ''); }
+  }
 });
 document.addEventListener('change', function (e) {
   var el = e.target;

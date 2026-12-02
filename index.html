@@ -162,6 +162,8 @@
   .ptabs button.on{color:var(--ink,#111);font-weight:700;border-bottom-color:var(--blue)}
   .ccount{font-size:11px;color:var(--sub);text-align:right;margin-top:4px}.ccount.over{color:#e01f2b;font-weight:700}
   .plab{font-size:12px;font-weight:700;margin-top:12px;color:var(--sub)}
+  .cardbox{margin-top:10px}.cardimg{display:block;width:100%;max-width:360px;aspect-ratio:4/5;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#e4efd3}
+  .clang{display:flex;gap:6px;margin:8px 0}.clang button{border:1px solid var(--line);background:#fff;border-radius:980px;padding:5px 12px;font-size:12px}.clang button.on{background:#161616;color:#fff;border-color:#161616}
   .cko{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.5;white-space:pre-wrap}
   .ctextv{white-space:pre-wrap;background:var(--chip);border-radius:10px;padding:10px 12px;margin-top:10px;line-height:1.55}
   .plats{margin-top:10px;font-size:13px}.plats div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}.plats span{color:var(--sub);font-size:12px}
@@ -206,7 +208,7 @@
 <div class="err" id="loginErr"></div><button type="submit">들어가기</button></form></div>
 
 <script>
-var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'new', cview: 'make', cplat: 'all', sugg: null, content: null, edits: {}, cplatc: {}, sbusy: {}, cbusy: {} };
+var S = { data: null, view: 'today', q: '', detail: null, busy: false, expanded: {}, tab: 'order', info: null, iview: 'new', cview: 'make', cplat: 'all', sugg: null, content: null, edits: {}, cplatc: {}, sbusy: {}, cbusy: {}, clang: {} };
 var STEP_NAMES = ['새 요청', '확인 중', '견적 발송', '결제 완료', '구매 완료', '입고', '발송', '완료'];
 var CIRCLED = ['①', '②', '③', '④', '⑤', '⑥'];
 
@@ -523,6 +525,22 @@ function cText(c, plat) {
   if (e && e[plat] !== undefined) return e[plat];
   return (c.texts && c.texts[plat]) || (plat === 'x' ? c.text || '' : '');
 }
+// 카드 그림(인스타·Threads): 데스크탑이 만들어 드라이브에 올린 PNG. 일본어 = 실제 올릴 그림, 한국어 = 뜻 확인용
+function cardBusy(c) { return !!c.card && (c.card.state === '요청' || c.card.state === '만드는 중'); }
+function cardBlock(c, small) {
+  var cd = c.card || {}, lang = S.clang[c.id] || 'ja', busy = cardBusy(c);
+  var h = '<div class="cardbox">';
+  if (cd.ja && cd.ko) {
+    var src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(lang === 'ko' ? cd.ko : cd.ja) + '&sz=w1080';
+    h += '<a href="' + esc(src) + '" target="_blank" rel="noopener"><img class="cardimg" src="' + esc(src) + '" alt="카드 그림" loading="lazy"></a>' +
+      '<div class="clang"><button data-clang="ja" data-cid="' + esc(c.id) + '" class="' + (lang === 'ja' ? 'on' : '') + '">日本語</button><button data-clang="ko" data-cid="' + esc(c.id) + '" class="' + (lang === 'ko' ? 'on' : '') + '">한국어 뜻</button></div>';
+  }
+  if (busy) h += '<p class="meta">🎨 카드 그림을 만드는 중이에요 (1~2분)</p>';
+  else if (cd.state === '실패') h += '<p class="meta">카드를 만들지 못했어요: ' + esc(cd.error) + '</p>';
+  else if (!cd.ja) h += '<p class="meta">아직 카드 그림이 없어요.</p>';
+  if (!busy && !small) h += '<button class="btn g" data-cact="card" data-cid="' + esc(c.id) + '"' + (S.cbusy[c.id] ? ' disabled' : '') + '>' + (cd.ja ? '카드 다시 만들기' : '카드 만들기') + '</button>';
+  return h + '</div>';
+}
 function makeCard(c) {
   var h = '<div class="icard"><div class="ih"><b>' + esc(c.title) + '</b><span class="tag ' + (c.state === '초안 완료' ? 'g' : c.state === '초안 실패' ? 'r' : 'o') + '">' + esc(c.state) + '</span></div>';
   if (c.state === '초안 요청' || c.state === '초안 만드는 중') return h + '<p class="meta">✍️ 초안 3개를 만드는 중입니다(1~3분). 끝나면 자동으로 나타나요.</p></div>';
@@ -539,6 +557,7 @@ function makeCard(c) {
     '<div class="ptabs">' + Object.keys(CPLAT).map(function (k) {
       return '<button data-cpl="' + k + '" data-cid="' + esc(c.id) + '" class="' + (k === plat ? 'on' : '') + '">' + CPLAT[k].name + '</button>';
     }).join('') + '</div>' +
+    (plat !== 'x' ? cardBlock(c) : '') +
     '<textarea class="ctext" data-ctext="' + esc(c.id) + '" data-cp="' + plat + '"' + dis + '>' + esc(text) + '</textarea>' +
     '<p class="ccount' + (text.length > P.max ? ' over' : '') + '" data-ccount="' + esc(c.id) + '">' + text.length + '자 / ' + P.max + '자</p>' +
     (ko ? '<p class="cko">한국어 뜻: ' + esc(ko) + (plat === 'th' && !pick.draft.th_ko ? '\n(Threads 전용 초안이 없어 인스타 캡션을 줄여 넣었어요)' : '') + '</p>' : '') +
@@ -548,6 +567,7 @@ function makeCard(c) {
 function queueCard(c) {
   var pick = c.versions.filter(function (v) { return v.key === c.pick; })[0];
   return '<div class="icard"><div class="ih"><b>' + esc(c.title) + '</b><span class="tag">' + esc(pick ? pick.label : '') + ' 버전</span></div>' +
+    cardBlock(c, true) +
     Object.keys(CPLAT).map(function (k) { return '<p class="plab">' + CPLAT[k].name + '</p><div class="ctextv">' + esc(c.texts ? c.texts[k] : (k === 'x' ? c.text : '')) + '</div>'; }).join('') +
     '<div class="plats"><div>X<span>공식 글 인용 게시</span></div><div>인스타그램<span>A 포스터 카드 + 캡션</span></div><div>Threads<span>카드 + 글</span></div></div>' +
     '<p class="cko">[게시] 버튼은 다음 단계에서 연결합니다.</p>' +
@@ -724,7 +744,7 @@ function setStatus(id, to) {
 }
 
 document.addEventListener('click', function (e) {
-  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close],[data-pw],[data-cview],[data-cplat],[data-sact],[data-cpick],[data-cact],[data-cpl]');
+  var tb = e.target.closest('[data-tab],[data-iview],[data-info-close],[data-pw],[data-cview],[data-cplat],[data-sact],[data-cpick],[data-cact],[data-cpl],[data-clang]');
   if (tb && tb.hasAttribute('data-pw')) { openPwForm(); return; }
   if (tb && tb.hasAttribute('data-cview')) { S.cview = tb.getAttribute('data-cview'); render(); window.scrollTo(0, 0); return; }
   if (tb && tb.hasAttribute('data-cplat')) { S.cplat = tb.getAttribute('data-cplat'); render(); return; }
@@ -741,6 +761,7 @@ document.addEventListener('click', function (e) {
       .then(function () { delete S.sbusy[sid]; if (S.tab === 'info') render(); });
     return;
   }
+  if (tb && tb.hasAttribute('data-clang')) { S.clang[tb.getAttribute('data-cid')] = tb.getAttribute('data-clang'); render(); return; }
   if (tb && tb.hasAttribute('data-cpl')) { S.cplatc[tb.getAttribute('data-cid')] = tb.getAttribute('data-cpl'); render(); return; }
   if (tb && tb.hasAttribute('data-cpick')) {
     var cid0 = tb.getAttribute('data-cid');
@@ -762,6 +783,7 @@ document.addEventListener('click', function (e) {
     } else if (ca === 'drop') { if (confirm('이 초안을 버릴까요?')) updateContent(cid, { drop: true }, '버렸어요'); }
     else if (ca === 'back') updateContent(cid, { back: true }, '만들기로 돌려놨어요');
     else if (ca === 'retry') updateContent(cid, { retry: true }, '다시 만들고 있어요');
+    else if (ca === 'card') updateContent(cid, { card: true }, '카드 그림을 만들고 있어요 (1~2분)');
     return;
   }
   if (tb) {
@@ -847,7 +869,7 @@ document.addEventListener('change', function (e) {
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDetail(); });
 setInterval(function () { if (S.detail || S.busy || document.visibilityState !== 'visible') return; if (S.tab === 'info') { if (!document.querySelector('input[type=date]:focus')) loadInfo(); } else load(); }, 60000);
 // 초안을 만드는 중이면 15초마다 새로 읽는다
-setInterval(function () { if (S.tab === 'content' && S.content && S.content.list.some(function (c) { return c.state === '초안 요청' || c.state === '초안 만드는 중'; }) && !document.querySelector('textarea.ctext:focus')) loadContent(); }, 15000);
+setInterval(function () { if (S.tab === 'content' && S.content && S.content.list.some(function (c) { return c.state === '초안 요청' || c.state === '초안 만드는 중' || cardBusy(c); }) && !document.querySelector('textarea.ctext:focus')) loadContent(); }, 15000);
 (function () {
   // 비밀번호는 서버가 맞다고 확인한 뒤에만 저장하고 입력창을 닫는다
   $('loginForm').addEventListener('submit', function (e) {
